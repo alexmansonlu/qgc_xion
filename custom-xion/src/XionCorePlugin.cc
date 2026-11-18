@@ -1,5 +1,6 @@
 #include "XionCorePlugin.h"
 #include "QGCLoggingCategory.h"
+#include "AvixGimbalController.h"
 #include "XionEcmController.h"
 
 #include <QtCore/QApplicationStatic>
@@ -122,6 +123,11 @@ QQmlApplicationEngine *XionCorePlugin::createQmlApplicationEngine(QObject *paren
     XionEcmController *const ecm = XionEcmController::instance();
     (void) qmlRegisterSingletonInstance("XionControl", 1, 0, "XionEcm", ecm);
     ecm->init();
+
+    // XionGimbal.linkState, XionGimbal.startMove(...), ... Its own UDP/TCP socket, not MAVLink.
+    AvixGimbalController *const gimbal = AvixGimbalController::instance();
+    (void) qmlRegisterSingletonInstance("XionControl", 1, 0, "XionGimbal", gimbal);
+    gimbal->init();
 
     return QGCCorePlugin::createQmlApplicationEngine(parent);
 }

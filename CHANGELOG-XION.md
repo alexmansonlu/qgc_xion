@@ -220,3 +220,100 @@ or empty for stock QGroundControl.
 - The flight controller may not forward messages 45000 / 45001 (see
   `mav_lib/MAVGEN.md`). If they never arrive through the vehicle's link, the
   ECM needs a direct UDP link to the GCS; XionGCS accepts either.
+
+---
+
+## v0.2.1 — 2026-11-18
+
+**The Avix gimbal: its own UDP/TCP link and on-screen controls.**
+
+### Gimbal link
+
+- XionGCS talks to the Avix gimbal directly, with the gimbal's own protocol
+  (*Gimbal Interface Control Document* V1.15, section 1), over a socket of its
+  own. Nothing goes through MAVLink. (`custom-xion/src/AvixGimbalController.*`)
+- **Frame:** `AB CD`, version `01`, from (`A0` = PC), to (`01` = gimbal),
+  sequence, data length, message id, data, checksum (sum of all bytes before
+  it, mod 256). Multi-byte values are little-endian.
+
+  | Id | Message | Data |
+  |---|---|---|
+  | `0x31` | Follow aircraft nose | 1 byte: 1 = follow, 0 = free |
+  | `0x32` | Velocity | yaw float, pitch float (deg/s), flags (bit 0 = follow nose) |
+  | `0x3A` | Camera | mode 0 (zoom), zoom 0 stop / 1 in / 2 out, focus 0, record 0 |
+  | `0xF0` | Gimbal status = heartbeat (received, 10 Hz) | angles, zoom, target, flags |
+
+- **Connects by itself** at start-up and tries again every 5 s until it is
+  disabled.
+  - TCP: "connected" means the socket is connected.
+  - UDP has no connection, so "connected" means the gimbal's heartbeat
+    (`0xF0`) is arriving (one within the last 3 s). XionGCS sends nothing to
+    ask for it. The UDP socket uses the gimbal's port number on our side too
+    (1049 by default), so a far end that sends its heartbeat to that port on
+    the GCS reaches us before any button has been pressed. The socket is
+    reopened every 5 s while there is no heartbeat.
+- **Settings: Application Settings > Avix Gimbal.** Enable/disable, UDP or TCP
+  (default UDP), IP address (default `192.168.144.122`), port (default
+  `1049`), arrow button speed (default 20 deg/s), restore defaults. A change
+  is saved and applied at once. The page also shows the **heartbeat**: whether
+  it is arriving and at what rate, and everything in `0xF0` (roll, pitch, yaw,
+  both zoom levels, target distance / altitude / latitude / longitude, data
+  reception frequency, IMU and axis flags, mode, ranging). Brand layers show the page with the new
+  `QGCOptions::showAvixGimbalSettings`; ACULA and stock builds do not.
+
+### ECM status box
+
+- New **AVIX GIMBAL** line with its own light: green "Connected", grey
+  "Reconnecting", red "Disconnected" after 10 s without a link, grey
+  "Disabled" when switched off in the settings.
+
+### Gimbal buttons
+
+- Third button on the video, **Gimbal**, shows and hides a column of gimbal
+  buttons at the right edge, above the picture-in-picture. The choice is
+  remembered.
+  1. **Follow Nose** (`0x31`): toggles; lit while on. The lit state follows
+     the gimbal's status when it sends one.
+  2. **Zoom +** and 3. **Zoom −** (`0x3A`): zoom while held, stop on release.
+  4. **Four arrows** (`0x32`): turn the gimbal while held at the set speed
+     (resent at 10 Hz), zero velocity on release.
+- Stop commands are sent twice, because over UDP a lost stop would leave the
+  gimbal turning or zooming. Hiding the column or losing the link also stops.
+
+### Test tool
+
+- `custom-xion/tools/fake_gimbal.py` pretends to be the gimbal on UDP and TCP
+  port 1049: prints every frame it receives and sends the heartbeat at 10 Hz.
+  On the same PC as XionGCS it listens on `127.0.0.2`, so set the IP address
+  to `127.0.0.2` in the settings to use it.
+
+### Documentation
+
+- `INSTALL.md`: setting up a new Ubuntu 22.04 machine from nothing (packages,
+  Qt 6.8.3, clone, configure, build, run, test without hardware).
+
+### Tested / not tested
+
+- Tested against the fake gimbal on a virtual display: UDP and TCP, the
+  frames each button sends, reconnect after the gimbal restarts, the disable
+  switch, the lights, the heartbeat shown on the settings page (the lower
+  rows of that section were off-screen and not looked at). ACULA still
+  builds.
+- The package and Qt install commands in `INSTALL.md` were not re-run on a
+  clean machine.
+- Not tested: the real gimbal or the ECM's port 1049.
+
+### Open questions
+
+- **Arrow directions.** The document does not say which sign is up or right.
+  Up is sent as positive pitch and right as positive yaw; if one is reversed
+  on the real gimbal, flip `kPitchUpSign` / `kYawRightSign` in
+  `AvixGimbalController.h`.
+- **UDP status depends on the heartbeat reaching the GCS.** It arrives if the
+  far end sends it to the GCS on port 1049, or replies to the address our
+  button frames come from. If it does neither, the light stays grey/red
+  although the buttons still send.
+- While follow-nose is on, the arrows send velocity with the follow-nose flag
+  set, so turning does not switch it off. The reference code
+  (`gimbal_protocol/avix_sd01.py`) always sends 0 there.
+

@@ -13,7 +13,9 @@ import XionControl
 //   - ECM status box, bottom left
 //   - the video's own buttons, at the top left of the video wherever it is
 //     (picture-in-picture or expanded): show/hide detection boxes, draw a
-//     tracking box
+//     tracking box, show/hide the gimbal buttons
+//   - Avix gimbal buttons, a column at the right edge above the
+//     picture-in-picture
 Item {
     id: _root
 
@@ -98,5 +100,20 @@ Item {
             pressable:  _videoIsFull && XionEcm.connected && XionEcm.systemMode === XionEcm.ModeVisualTracking
             onClicked:  XionEcm.drawBoxArmed = !XionEcm.drawBoxArmed
         }
+
+        VideoButton {
+            text:       qsTr("Gimbal")
+            checked:    XionGimbal.showControls
+            onClicked:  XionGimbal.showControls = !XionGimbal.showControls
+        }
+    }
+
+    // Right edge, sitting on top of the picture-in-picture (bottom right)
+    GimbalControlPanel {
+        id:                     gimbalPanel
+        visible:                XionGimbal.showControls && (_videoIsFull || _videoIsPip)
+        anchors.right:          parent.right
+        anchors.rightMargin:    _margin
+        y:                      Math.max(_margin, ((pipView && pipView.visible) ? pipView.y : parent.height) - height - _margin)
     }
 }

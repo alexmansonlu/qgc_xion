@@ -99,6 +99,7 @@ class QGCOptions : public QObject
     Q_PROPERTY(bool showSimpleMissionStart          READ showSimpleMissionStart         NOTIFY showSimpleMissionStartChanged)
     Q_PROPERTY(bool useMobileFileDialog             READ useMobileFileDialog            CONSTANT)
     Q_PROPERTY(bool wifiReliableForCalibration      READ wifiReliableForCalibration     CONSTANT)
+    Q_PROPERTY(bool showAvixGimbalSettings          READ showAvixGimbalSettings         CONSTANT)
     Q_PROPERTY(double toolbarHeightMultiplier       READ toolbarHeightMultiplier        CONSTANT)
     Q_PROPERTY(float devicePixelDensity             READ devicePixelDensity             NOTIFY devicePixelDensityChanged)
     Q_PROPERTY(float devicePixelRatio               READ devicePixelRatio               NOTIFY devicePixelRatioChanged)
@@ -170,6 +171,10 @@ public:
     virtual bool showSimpleMissionStart() const { return false; }
 
     virtual bool wifiReliableForCalibration() const { return false; }
+
+    /// Brand layers with an Avix gimbal link show its page in Application Settings
+    /// (qrc:/xion/qml/AvixGimbalSettings.qml, see SettingsPagesModel.qml).
+    virtual bool showAvixGimbalSettings() const { return false; }
 
     /// Desktop builds save the main application size and position on close (and restore it on open)
     virtual bool enableSaveMainWindowPosition() const { return true; }

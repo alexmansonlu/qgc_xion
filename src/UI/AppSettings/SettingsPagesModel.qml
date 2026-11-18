@@ -51,6 +51,14 @@ ListModel {
         pageVisible: function() { return true }
     }
 
+    // [Xion] Avix gimbal link: UDP/TCP, address, on/off. Only in brands that have it.
+    ListElement {
+        name: qsTr("Avix Gimbal")
+        url: "qrc:/xion/qml/AvixGimbalSettings.qml"
+        iconUrl: "qrc:/InstrumentValueIcons/gimbal-1.svg"
+        pageVisible: function() { return QGroundControl.corePlugin.options.showAvixGimbalSettings }
+    }
+
     ListElement {
         name: qsTr("Telemetry")
         url: "qrc:/qml/QGroundControl/AppSettings/TelemetrySettings.qml"

@@ -5,5 +5,7 @@
         <file>qml/XionFlyOverlay.qml</file>
         <file>qml/XionVideoOverlay.qml</file>
         <file>qml/EcmStatusPanel.qml</file>
+        <file>qml/GimbalControlPanel.qml</file>
+        <file>qml/AvixGimbalSettings.qml</file>
     </qresource>
 </RCC>

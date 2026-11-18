@@ -149,6 +149,43 @@ Rectangle {
             }
         }
 
+        // Avix gimbal link (its own UDP/TCP socket, Application Settings > Avix Gimbal)
+        RowLayout {
+            Layout.fillWidth:   true
+            spacing:            ScreenTools.defaultFontPixelWidth
+
+            QGCLabel {
+                text:           qsTr("AVIX GIMBAL")
+                font.bold:      true
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Rectangle {
+                width:  ScreenTools.defaultFontPixelHeight * 0.75
+                height: width
+                radius: width / 2
+                color: {
+                    switch (XionGimbal.linkState) {
+                    case XionGimbal.LinkConnected:      return qgcPal.colorGreen
+                    case XionGimbal.LinkDisconnected:   return qgcPal.colorRed
+                    default:                            return qgcPal.colorGrey
+                    }
+                }
+            }
+
+            QGCLabel {
+                text: {
+                    switch (XionGimbal.linkState) {
+                    case XionGimbal.LinkConnected:      return qsTr("Connected")
+                    case XionGimbal.LinkReconnecting:   return qsTr("Reconnecting")
+                    case XionGimbal.LinkDisconnected:   return qsTr("Disconnected")
+                    default:                            return qsTr("Disabled")
+                    }
+                }
+            }
+        }
+
         RowLayout {
             Layout.fillWidth:   true
             spacing:            ScreenTools.defaultFontPixelWidth * 4

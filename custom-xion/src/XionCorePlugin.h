@@ -29,6 +29,9 @@ public:
 
     const QGCFlyViewOptions *flyViewOptions() const final { return _flyViewOptions; }
 
+    // Application Settings > Avix Gimbal
+    bool showAvixGimbalSettings() const final { return true; }
+
     // Otherwise stock QGC options for now. Product restrictions (hidden pages,
     // single vehicle, ...) go here as overrides — see AculaOptions for examples.
 
@@ -54,7 +57,7 @@ public:
     /// Xion Control palette: black / grey / green, orange as a sparing accent.
     void paletteOverride(const QString &colorName, QGCPalette::PaletteColorInfo_t &colorInfo) final;
 
-    /// Registers the XionControl QML module (XionEcm singleton) and starts the ECM controller
+    /// Registers the XionControl QML module (XionEcm, XionGimbal singletons) and starts both controllers
     QQmlApplicationEngine *createQmlApplicationEngine(QObject *parent) final;
 
 private:
