@@ -1,8 +1,11 @@
 #include "XionCorePlugin.h"
 #include "QGCLoggingCategory.h"
+#include "XionEcmController.h"
 
 #include <QtCore/QApplicationStatic>
 #include <QtCore/QHash>
+#include <QtQml/QQmlApplicationEngine>
+#include <QtQml/qqml.h>
 
 #include <array>
 
@@ -68,8 +71,14 @@ const QHash<QString, Row> &xionColors()
 
 } // namespace
 
+XionFlyViewOptions::XionFlyViewOptions(XionOptions *options, QObject *parent)
+    : QGCFlyViewOptions(options, parent)
+{
+}
+
 XionOptions::XionOptions(XionCorePlugin *plugin, QObject *parent)
     : QGCOptions(parent)
+    , _flyViewOptions(new XionFlyViewOptions(this, this))
 {
     Q_UNUSED(plugin)
 }
@@ -105,4 +114,14 @@ void XionCorePlugin::paletteOverride(const QString &colorName, QGCPalette::Palet
     colorInfo[QGCPalette::Light][QGCPalette::ColorGroupEnabled]  = QColor(row[1]);
     colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupDisabled]  = QColor(row[2]);
     colorInfo[QGCPalette::Dark][QGCPalette::ColorGroupEnabled]   = QColor(row[3]);
+}
+
+QQmlApplicationEngine *XionCorePlugin::createQmlApplicationEngine(QObject *parent)
+{
+    // QML: import XionControl  ->  XionEcm.systemMode, XionEcm.setMode(...), XionEcm.ModeIdle, ...
+    XionEcmController *const ecm = XionEcmController::instance();
+    (void) qmlRegisterSingletonInstance("XionControl", 1, 0, "XionEcm", ecm);
+    ecm->init();
+
+    return QGCCorePlugin::createQmlApplicationEngine(parent);
 }

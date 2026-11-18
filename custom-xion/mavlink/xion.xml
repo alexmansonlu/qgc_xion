@@ -1,0 +1,63 @@
+<?xml version="1.0"?>
+<!--
+  XionTech private MAVLink dialect (ECM <-> GCS).
+
+  Message id block 45000-45099 is reserved here for XionTech. It is unused by
+  every upstream dialect (checked 2026-11 against mavlink/mavlink master:
+  42000-42999 is icarous, 50000+ cubepilot / csAirLink / marsh / storm32).
+  Do NOT use 42000 - it is ICAROUS_HEARTBEAT, which ardupilotmega.xml includes.
+
+  Includes development.xml (which includes common.xml) because that is the
+  dialect mavlink-cpp builds today, so every standard message keeps working.
+-->
+<mavlink>
+  <include>development.xml</include>
+  <dialect>45</dialect>
+  <enums>
+    <enum name="ECM_MODE">
+      <description>ECM system mode (ECM ICD SET_MODE / heartbeat mode byte).</description>
+      <entry value="0" name="ECM_MODE_IDLE"><description>All subsystems idle.</description></entry>
+      <entry value="1" name="ECM_MODE_DETECTION"><description>AI detection active, gimbal free.</description></entry>
+      <entry value="2" name="ECM_MODE_GIMBAL_TRACKING"><description>Gimbal follows the locked target.</description></entry>
+      <entry value="3" name="ECM_MODE_DRONE_FOLLOWING"><description>Gimbal tracking + FC follows the target.</description></entry>
+      <entry value="4" name="ECM_MODE_VISUAL_TRACKING"><description>Manual bounding-box tracking.</description></entry>
+    </enum>
+    <enum name="ECM_TRACKER">
+      <description>Which tracker is running. Replaces the ICD detection / visual-tracking flags, which are mutually exclusive.</description>
+      <entry value="0" name="ECM_TRACKER_NONE"><description>No tracker running.</description></entry>
+      <entry value="1" name="ECM_TRACKER_DETECTION"><description>AI detection (YOLO + ByteTrack), target chosen by id.</description></entry>
+      <entry value="2" name="ECM_TRACKER_VISUAL"><description>Visual tracker seeded from a GCS box.</description></entry>
+    </enum>
+    <enum name="ECM_ENGAGE">
+      <description>Engaged platform controller (ECM ICD engage byte). Only one is ever engaged.</description>
+      <entry value="0" name="ECM_ENGAGE_OFF"><description>No controller engaged.</description></entry>
+      <entry value="1" name="ECM_ENGAGE_RECOVERY"><description>Recovery controller engaged.</description></entry>
+      <entry value="2" name="ECM_ENGAGE_FOLLOW"><description>Follow controller engaged.</description></entry>
+    </enum>
+  </enums>
+  <messages>
+    <message id="45000" name="ECM_OBJECT_DETECTIONS">
+      <description>ECM AI detections for one frame (the MAVLink form of ECM ICD msg 0x51). Up to 20 entries, most confident first; the locked target is always included when it is detected. Entries at index &gt;= count are undefined and must be ignored. Box coordinates are normalized to the camera frame: 0 = left/top edge, 65535 = right/bottom edge.</description>
+      <field type="uint64_t" name="time_usec" units="us">Frame timestamp (UNIX epoch or time since boot).</field>
+      <field type="uint16_t" name="frame_id">Frame counter, wraps at 65535. Lets the GCS drop late or duplicated packets.</field>
+      <field type="uint8_t" name="count">Number of valid entries (0-20).</field>
+      <field type="uint8_t" name="target_index">Index (0-19) of the locked target in the arrays below, or 255 if no target is locked or it is not in this frame.</field>
+      <field type="uint8_t[20]" name="class_id">Object class, COCO ids (0 = person, 2 = car, 8 = boat). 255 = unknown (e.g. a visual-tracker box).</field>
+      <field type="uint8_t[20]" name="confidence" units="%">Detection confidence, 0-100.</field>
+      <field type="uint16_t[20]" name="track_id">Tracker id. This is the id the GCS sends back with MAV_CMD_USER_2 (set target id). 65535 = no id yet.</field>
+      <field type="uint16_t[20]" name="x">Box top-left x, normalized 0-65535.</field>
+      <field type="uint16_t[20]" name="y">Box top-left y, normalized 0-65535.</field>
+      <field type="uint16_t[20]" name="w">Box width, normalized 0-65535.</field>
+      <field type="uint16_t[20]" name="h">Box height, normalized 0-65535.</field>
+    </message>
+    <message id="45001" name="ECM_STATUS">
+      <description>ECM system status (the MAVLink form of ECM ICD msgs 0x50 heartbeat + 0x52 engage status). Sent at a fixed rate and immediately when mode, target or engage changes.</description>
+      <field type="int32_t" name="target_id">Locked target tracker id, -1 = none.</field>
+      <field type="uint8_t" name="system_mode" enum="ECM_MODE">Current system mode.</field>
+      <field type="uint8_t" name="tracker" enum="ECM_TRACKER">Running tracker (detection or visual). Not implied by system_mode: GIMBAL_TRACKING / DRONE_FOLLOWING keep whichever tracker was running.</field>
+      <field type="uint8_t" name="gimbal_tracking">1 = gimbal tracking on. Stays on once GIMBAL_TRACKING was set, until IDLE.</field>
+      <field type="uint8_t" name="drone_following">1 = drone following on. Stays on once DRONE_FOLLOWING was set, until IDLE.</field>
+      <field type="uint8_t" name="engage_mode" enum="ECM_ENGAGE">Engaged platform controller.</field>
+    </message>
+  </messages>
+</mavlink>

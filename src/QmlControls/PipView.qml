@@ -25,6 +25,7 @@ Item {
     property var    item2:                  null    // Optional, may come and go
     property string item1IsFullSettingsKey          // Settings key to save whether item1 was saved in full mode
     property bool   show:                   true
+    property bool   alignRight:             false   // [Brand] true: anchored to the right edge, so the controls are mirrored
 
     readonly property string _pipExpandedSettingsKey: "IsPIPVisible"
 
@@ -127,10 +128,16 @@ Item {
         property real initialX:     0
         property real initialWidth: 0
 
+        // [Brand] When right-aligned the PiP's left edge moves while resizing, so the
+        // drag is measured in the parent's coordinates and grows to the left.
+        function _dragX(mouse) {
+            return alignRight ? -pipResize.mapToItem(_root.parent, mouse.x, mouse.y).x : mouse.x
+        }
+
         onPressed: (mouse) => {
             // Remove the anchor so the our mouse coordinates stay in the same original place for drag tracking
             pipResize.anchors.fill = undefined
-            pipResize.initialX = mouse.x
+            pipResize.initialX = _dragX(mouse)
             pipResize.initialWidth = _root.width
         }
 
@@ -140,7 +147,7 @@ Item {
         onPositionChanged: (mouse) => {
             if (pipResize.pressed) {
                 var parentWidth = _root.parent.width
-                var newWidth = pipResize.initialWidth + mouse.x - pipResize.initialX
+                var newWidth = pipResize.initialWidth + _dragX(mouse) - pipResize.initialX
                 if (newWidth < parentWidth * _maxSize && newWidth > parentWidth * _minSize) {
                     _pipSize = newWidth
                 }
@@ -154,7 +161,9 @@ Item {
         source:         "/qmlimages/pipResize.svg"
         fillMode:       Image.PreserveAspectFit
         mipmap:         true
-        anchors.right:  parent.right
+        mirror:         alignRight
+        anchors.right:  alignRight ? undefined : parent.right
+        anchors.left:   alignRight ? parent.left : undefined
         anchors.top:    parent.top
         visible:        _isExpanded && (ScreenTools.isMobile || pipMouseArea.containsMouse)
         height:         ScreenTools.defaultFontPixelHeight * 2.5
@@ -186,7 +195,8 @@ Item {
         source:         "/qmlimages/PiP.svg"
         mipmap:         true
         fillMode:       Image.PreserveAspectFit
-        anchors.left:   parent.left
+        anchors.left:   alignRight ? undefined : parent.left
+        anchors.right:  alignRight ? parent.right : undefined
         anchors.top:    parent.top
         visible:        _isExpanded && !ScreenTools.isMobile && pipMouseArea.containsMouse
         height:         ScreenTools.defaultFontPixelHeight * 2.5
@@ -204,7 +214,9 @@ Item {
         source:         "/qmlimages/pipHide.svg"
         mipmap:         true
         fillMode:       Image.PreserveAspectFit
-        anchors.left:   parent.left
+        mirror:         alignRight
+        anchors.left:   alignRight ? undefined : parent.left
+        anchors.right:  alignRight ? parent.right : undefined
         anchors.bottom: parent.bottom
         visible:        _isExpanded && (ScreenTools.isMobile || pipMouseArea.containsMouse)
         height:         ScreenTools.defaultFontPixelHeight * 2.5
@@ -218,7 +230,8 @@ Item {
 
     Rectangle {
         id:                     showPip
-        anchors.left :          parent.left
+        anchors.left:           alignRight ? undefined : parent.left
+        anchors.right:          alignRight ? parent.right : undefined
         anchors.bottom:         parent.bottom
         height:                 ScreenTools.defaultFontPixelHeight * 2
         width:                  ScreenTools.defaultFontPixelHeight * 2
@@ -230,6 +243,7 @@ Item {
             height:             parent.height * 0.75
             sourceSize.height:  height
             source:             "/res/buttonRight.svg"
+            mirror:             alignRight
             mipmap:             true
             fillMode:           Image.PreserveAspectFit
             anchors.verticalCenter:     parent.verticalCenter

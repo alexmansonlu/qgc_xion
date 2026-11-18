@@ -64,6 +64,9 @@ Item {
     property real   _fullItemZorder:    0
     property real   _pipItemZorder:     QGroundControl.zOrderWidgets
 
+    // [Brand] Fly-view layout hooks, see QGCFlyViewOptions
+    property bool   _pipOnRight:        QGroundControl.corePlugin.options.flyView.pipOnRight
+
     function _calcCenterViewPort() {
         var newToolInset = Qt.rect(0, 0, width, height)
         toolstrip.adjustToolInset(newToolInset)
@@ -75,8 +78,11 @@ Item {
 
     QGCToolInsets {
         id:                     _toolInsets
-        leftEdgeBottomInset:    _pipView.leftEdgeBottomInset
-        bottomEdgeLeftInset:    _pipView.bottomEdgeLeftInset
+        // [Brand] With the PiP on the right, the bottom left belongs to the brand overlay
+        leftEdgeBottomInset:    _pipOnRight ? brandOverlay.leftEdgeBottomInset : _pipView.leftEdgeBottomInset
+        bottomEdgeLeftInset:    _pipOnRight ? brandOverlay.bottomEdgeLeftInset : _pipView.bottomEdgeLeftInset
+        rightEdgeBottomInset:   _pipOnRight ? _pipView.leftEdgeBottomInset : 0
+        bottomEdgeRightInset:   _pipOnRight ? _pipView.bottomEdgeLeftInset : 0
     }
 
     FlyViewToolBar {
@@ -109,9 +115,11 @@ Item {
 
         PipView {
             id:                     _pipView
-            anchors.left:           parent.left
+            anchors.left:           _pipOnRight ? undefined : parent.left
+            anchors.right:          _pipOnRight ? parent.right : undefined
             anchors.bottom:         parent.bottom
             anchors.margins:        _toolsMargin
+            alignRight:             _pipOnRight
             item1IsFullSettingsKey: "MainFlyWindowIsMap"
             item1:                  mapControl
             item2:                  QGroundControl.videoManager.hasVideo ? videoControl : null
@@ -144,6 +152,24 @@ Item {
             parentToolInsets:   widgetLayer.totalToolInsets
             mapControl:         _mapControl
             visible:            !QGroundControl.videoManager.fullScreen
+        }
+
+        // [Brand] Optional brand overlay over the whole fly view. Above the PiP, and
+        // not hidden when the video goes full screen (the widget layers are).
+        Loader {
+            id:             brandOverlay
+            anchors.fill:   parent
+            z:              QGroundControl.zOrderWidgets + 1
+            source:         QGroundControl.corePlugin.options.flyView.overlayUrl
+
+            // For the loaded item
+            property var pipView:           _pipView
+            property var videoControl:      videoControl
+            property var parentToolInsets:  widgetLayer.totalToolInsets
+
+            // Space the overlay takes at the bottom left
+            property real leftEdgeBottomInset: (item && item.leftEdgeBottomInset !== undefined) ? item.leftEdgeBottomInset : 0
+            property real bottomEdgeLeftInset: (item && item.bottomEdgeLeftInset !== undefined) ? item.bottomEdgeLeftInset : 0
         }
 
         // Development tool for visualizing the insets for a paticular layer, show if needed

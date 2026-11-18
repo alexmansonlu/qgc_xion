@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!--
+  Dialect XionGCS is built with: everything stock QGroundControl understands
+  (all.xml) plus the XionTech messages (xion.xml).
+
+  xion.xml is the file shared with the ECM (mav_lib). Do not edit it here:
+  copy the new version in and run ./generate.sh.
+-->
+<mavlink>
+  <include>all.xml</include>
+  <include>xion.xml</include>
+  <messages/>
+</mavlink>

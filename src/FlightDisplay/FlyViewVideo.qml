@@ -257,4 +257,15 @@ Item {
         id: obstacleDistance
         showText: pipState.state === pipState.fullState
     }
+
+    // [Brand] Optional brand overlay drawn on the video (QGCFlyViewOptions.videoOverlayUrl).
+    // Last, so it is above the stock mouse handling and can take clicks when it needs them.
+    Loader {
+        anchors.fill:   parent
+        source:         QGroundControl.corePlugin.options.flyView.videoOverlayUrl
+
+        // For the loaded item
+        property var  videoItem:    videoStreaming      // getWidth() / getHeight() = size of the picture
+        property bool videoIsFull:  _root.pipState.state === _root.pipState.fullState
+    }
 }

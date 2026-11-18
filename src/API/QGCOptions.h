@@ -31,6 +31,10 @@ class QGCFlyViewOptions : public QObject
     Q_PROPERTY(bool guidedBarShowEmergencyStop  READ guidedBarShowEmergencyStop NOTIFY guidedBarShowEmergencyStopChanged)
     Q_PROPERTY(bool guidedBarShowOrbit          READ guidedBarShowOrbit         NOTIFY guidedBarShowOrbitChanged)
     Q_PROPERTY(bool guidedBarShowROI            READ guidedBarShowROI           NOTIFY guidedBarShowROIChanged)
+    // [Brand] Fly-view layout hooks for brand layers. Stock values change nothing.
+    Q_PROPERTY(bool pipOnRight                  READ pipOnRight                 CONSTANT)
+    Q_PROPERTY(QUrl overlayUrl                  READ overlayUrl                 CONSTANT)
+    Q_PROPERTY(QUrl videoOverlayUrl             READ videoOverlayUrl            CONSTANT)
 
 public:
     explicit QGCFlyViewOptions(QGCOptions *options, QObject *parent = nullptr);
@@ -48,6 +52,16 @@ protected:
     virtual bool guidedBarShowEmergencyStop() const { return true; }
     virtual bool guidedBarShowOrbit() const { return true; }
     virtual bool guidedBarShowROI() const { return true; }
+
+    /// true: the map/video picture-in-picture sits at the bottom right instead of the bottom left
+    virtual bool pipOnRight() const { return false; }
+    /// QML item loaded over the whole fly view (above map, video and the PiP). Stays
+    /// visible when the video is full screen. It is given: pipView, videoControl,
+    /// parentToolInsets. It may expose leftEdgeBottomInset / bottomEdgeLeftInset.
+    virtual QUrl overlayUrl() const { return QUrl(); }
+    /// QML item loaded inside the video view, so it follows the video between
+    /// PiP, full and windowed. It is given: videoItem, videoIsFull.
+    virtual QUrl videoOverlayUrl() const { return QUrl(); }
 
     const QGCOptions *_options = nullptr;
 };

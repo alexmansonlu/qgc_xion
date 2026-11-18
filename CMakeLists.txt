@@ -32,6 +32,10 @@ if(QGC_CUSTOM_DIR)
     endif()
     message(STATUS "Enabling custom build: ${QGC_CUSTOM_DIR}")
     set(QGC_CUSTOM_BUILD ON)
+    # Brand-only settings: cleared first so a build directory that is switched to
+    # another brand does not keep the previous brand's value.
+    unset(QGC_MAVLINK_DIALECT_DIR CACHE)
+    unset(QGC_MAVLINK_DIALECT CACHE)
     list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/${QGC_CUSTOM_DIR}/cmake)
     include(CustomOverrides)
 endif()

@@ -17,3 +17,8 @@ set(QGC_MACOS_BUNDLE_ID "${QGC_PACKAGE_NAME}"                       CACHE STRING
 # Platform icons
 set(QGC_APPIMAGE_ICON_PATH "${CMAKE_CURRENT_LIST_DIR}/../res/XionAppIcon128.png" CACHE FILEPATH "" FORCE)
 set(QGC_WINDOWS_ICON_PATH  "${CMAKE_CURRENT_LIST_DIR}/../res/XionAppIcon.ico"    CACHE FILEPATH "" FORCE)
+
+# MAVLink: build with the XionTech dialect (all.xml + xion.xml).
+# See custom-xion/mavlink/generate.sh.
+set(QGC_MAVLINK_DIALECT_DIR "${CMAKE_CURRENT_LIST_DIR}/../mavlink/generated" CACHE PATH "Brand MAVLink dialect headers" FORCE)
+set(QGC_MAVLINK_DIALECT "xion_gcs" CACHE STRING "Brand MAVLink dialect" FORCE)

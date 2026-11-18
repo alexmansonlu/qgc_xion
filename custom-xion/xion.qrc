@@ -1,0 +1,9 @@
+<!DOCTYPE RCC>
+<!-- Xion-only QML, loaded through XionFlyViewOptions (overlayUrl / videoOverlayUrl). -->
+<RCC>
+    <qresource prefix="/xion">
+        <file>qml/XionFlyOverlay.qml</file>
+        <file>qml/XionVideoOverlay.qml</file>
+        <file>qml/EcmStatusPanel.qml</file>
+    </qresource>
+</RCC>

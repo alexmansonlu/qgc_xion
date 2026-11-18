@@ -11,8 +11,12 @@ set_property(DIRECTORY ${CMAKE_SOURCE_DIR}
 set(CUSTOM_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/XionCorePlugin.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/XionCorePlugin.cc
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/XionEcmController.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/XionEcmController.cc
     # Brand assets under the shared qrc:/brand/ prefix (see brand.qrc)
     ${CMAKE_CURRENT_SOURCE_DIR}/brand.qrc
+    # Xion-only QML under qrc:/xion/qml/ (see xion.qrc)
+    ${CMAKE_CURRENT_SOURCE_DIR}/xion.qrc
     CACHE INTERNAL "" FORCE
 )
 
