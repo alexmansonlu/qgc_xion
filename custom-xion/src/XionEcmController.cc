@@ -18,6 +18,10 @@ namespace {
 
 constexpr const char *kSettingsGroup = "XionEcm";
 constexpr const char *kShowDetectionsKey = "ShowDetections";
+constexpr const char *kReconnectingKey = "ReconnectingTime";
+constexpr const char *kDisconnectedKey = "DisconnectedTime";
+constexpr const char *kDetectionsStaleKey = "DetectionsStaleTime";
+constexpr const char *kErrorShownKey = "ErrorShownTime";
 
 QString commandName(uint16_t command)
 {
@@ -50,6 +54,15 @@ XionEcmController::XionEcmController(QObject *parent)
     QSettings settings;
     settings.beginGroup(kSettingsGroup);
     _showDetections = settings.value(kShowDetectionsKey, true).toBool();
+    const auto readMs = [&settings](const char *key, double defaultSeconds) {
+        bool ok = false;
+        const double seconds = settings.value(key, defaultSeconds).toDouble(&ok);
+        return qRound(std::clamp(ok ? seconds : defaultSeconds, kMinTimeS, kMaxTimeS) * 1000);
+    };
+    _reconnectingMs = readMs(kReconnectingKey, kDefaultReconnectingS);
+    _disconnectedMs = std::max(readMs(kDisconnectedKey, kDefaultDisconnectedS), _reconnectingMs);
+    _detectionsStaleMs = readMs(kDetectionsStaleKey, kDefaultDetectionsStaleS);
+    _errorShownMs = readMs(kErrorShownKey, kDefaultErrorShownS);
 
     _tickTimer.setInterval(100);
     (void) connect(&_tickTimer, &QTimer::timeout, this, &XionEcmController::_tick);
@@ -140,7 +153,7 @@ void XionEcmController::_handleDetections(const mavlink_message_t &message)
 
     // Drop a frame that is a duplicate of, or older than, the one on screen
     // (the same packet can arrive on two links). frame_id wraps at 65535.
-    const bool fresh = _lastDetections.isValid() && (_lastDetections.elapsed() < kDetectionsStaleMs);
+    const bool fresh = _lastDetections.isValid() && (_lastDetections.elapsed() < _detectionsStaleMs);
     if (fresh) {
         const int16_t delta = static_cast<int16_t>(frame.frame_id - _lastFrameId);
         if ((delta <= 0) && (delta > -1000)) {
@@ -200,18 +213,18 @@ void XionEcmController::_tick()
 {
     if (_lastHeard.isValid()) {
         const qint64 age = _lastHeard.elapsed();
-        if (age >= kDisconnectedMs) {
+        if (age >= _disconnectedMs) {
             _setLinkState(LinkDisconnected);
-        } else if (age >= kReconnectingMs) {
+        } else if (age >= _reconnectingMs) {
             _setLinkState(LinkReconnecting);
         }
     }
 
-    if (_lastDetections.isValid() && (_lastDetections.elapsed() >= kDetectionsStaleMs)) {
+    if (_lastDetections.isValid() && (_lastDetections.elapsed() >= _detectionsStaleMs)) {
         _clearDetections();
     }
 
-    if (!_lastError.isEmpty() && (_lastErrorSet.elapsed() >= kErrorShownMs)) {
+    if (!_lastError.isEmpty() && (_lastErrorSet.elapsed() >= _errorShownMs)) {
         _setLastError(QString());
     }
 }
@@ -279,6 +292,73 @@ void XionEcmController::setShowDetections(bool show)
     settings.beginGroup(kSettingsGroup);
     settings.setValue(kShowDetectionsKey, show);
     emit showDetectionsChanged();
+}
+
+// ---- Application Settings > ECM Setup ------------------------------------------
+
+bool XionEcmController::_setTime(int &member, const char *key, double seconds)
+{
+    if (!(seconds == seconds)) {
+        return false;   // not a number
+    }
+    const int ms = qRound(std::clamp(seconds, kMinTimeS, kMaxTimeS) * 1000);
+    if (ms == member) {
+        return false;
+    }
+    member = ms;
+    QSettings settings;
+    settings.beginGroup(kSettingsGroup);
+    settings.setValue(key, ms / 1000.0);
+    return true;
+}
+
+void XionEcmController::setReconnectingTime(double seconds)
+{
+    if (!_setTime(_reconnectingMs, kReconnectingKey, seconds)) {
+        return;
+    }
+    emit reconnectingTimeChanged();
+    // Disconnected cannot come before Reconnecting
+    if (_disconnectedMs < _reconnectingMs) {
+        setDisconnectedTime(reconnectingTime());
+    }
+    _tick();
+}
+
+void XionEcmController::setDisconnectedTime(double seconds)
+{
+    if (seconds == seconds) {
+        seconds = std::max(seconds, reconnectingTime());
+    }
+    if (_setTime(_disconnectedMs, kDisconnectedKey, seconds)) {
+        emit disconnectedTimeChanged();
+        _tick();
+    }
+}
+
+void XionEcmController::setDetectionsStaleTime(double seconds)
+{
+    if (_setTime(_detectionsStaleMs, kDetectionsStaleKey, seconds)) {
+        emit detectionsStaleTimeChanged();
+        _tick();
+    }
+}
+
+void XionEcmController::setErrorShownTime(double seconds)
+{
+    if (_setTime(_errorShownMs, kErrorShownKey, seconds)) {
+        emit errorShownTimeChanged();
+        _tick();
+    }
+}
+
+void XionEcmController::restoreDefaults()
+{
+    setReconnectingTime(kDefaultReconnectingS);
+    setDisconnectedTime(kDefaultDisconnectedS);
+    setDetectionsStaleTime(kDefaultDetectionsStaleS);
+    setErrorShownTime(kDefaultErrorShownS);
+    setShowDetections(true);
 }
 
 void XionEcmController::setDrawBoxArmed(bool armed)

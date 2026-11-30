@@ -12,7 +12,8 @@ class QAbstractSocket;
 Q_DECLARE_LOGGING_CATEGORY(AvixGimbalLog)
 
 /// Talks to the Avix gimbal with its own protocol ("Gimbal Interface Control
-/// Document" section 1), over a UDP or TCP socket of its own. Nothing here
+/// Document" section 1, KTG_Gimbal_ICD_V1.15_EN.pdf in the repository root),
+/// over a UDP or TCP socket of its own. Nothing here
 /// goes through MAVLink.
 ///
 /// Frame   AB CD | version 01 | from | to | sequence | length | message id |
@@ -22,14 +23,31 @@ Q_DECLARE_LOGGING_CATEGORY(AvixGimbalLog)
 /// Sends   0x31  follow aircraft nose   data: 1 byte, 1 = follow, 0 = free
 ///         0x32  velocity               data: yaw float, pitch float (deg/s), flags (bit 0 = follow nose)
 ///         0x3A  camera                 data: mode 0 (zoom), zoom 0 stop / 1 in / 2 out, focus 0, record 0
+///         0x33  go to angle            data: yaw float, pitch float (deg), flags (bit 0 yaw, 1 pitch, 2 follow nose)
+///         0xF2  get gimbal version     no data. Used as the keepalive, UDP, 1 Hz (see below)
 /// Reads   0xF0  gimbal status, 10 Hz   the gimbal's heartbeat: angles, zoom, range, flags
 ///                                      (byte 33 bit 4 = following the aircraft nose)
 ///
 /// Link    Connects by itself and keeps trying every 5 s until disabled.
 ///         TCP: connected means the socket is connected.
 ///         UDP: there is no connection to speak of, so connected means the
-///         heartbeat (0xF0) is arriving. Nothing is sent to ask for it. The
-///         socket is bound to the gimbal's port number on our side as well.
+///         heartbeat (0xF0) is arriving. The socket is bound to the gimbal's
+///         port number on our side as well.
+///
+/// Keepalive (UDP only). The gimbal is reached through a relay on the ECM
+///         (UDP 1048) that sends the gimbal's status only to the address it
+///         last received a datagram from, and only while that is recent (30 s).
+///         So a keepalive goes out every second while the link is enabled.
+///         Whatever is sent to the relay is passed on into the gimbal's byte
+///         stream, so the keepalive is the ICD's "Get Gimbal Version" (0xF2,
+///         section 1.3.14): a request with no data whose only documented effect
+///         is that the gimbal answers with its version (0xF1), which is ignored
+///         here. It carries no angle, rate or mode.
+///
+/// Keyboard The arrow keys turn the gimbal like the on-screen arrows while
+///         keyboardControl is set (the fly view sets it while the gimbal
+///         buttons are showing): hold to turn, release to stop, two keys for a
+///         diagonal. Not while a text field or a popup has the keyboard.
 ///
 /// Settings (enabled, transport, host, port, speed) are kept in QSettings,
 /// group "AvixGimbal", and take effect as soon as they are changed.
@@ -48,6 +66,7 @@ class AvixGimbalController : public QObject
     Q_PROPERTY(bool         canSend         READ canSend        NOTIFY canSendChanged)
     Q_PROPERTY(bool         followNose      READ followNose     NOTIFY followNoseChanged)
     Q_PROPERTY(bool         showControls    READ showControls   WRITE setShowControls   NOTIFY showControlsChanged)
+    Q_PROPERTY(bool         keyboardControl READ keyboardControl WRITE setKeyboardControl NOTIFY keyboardControlChanged)
     // The gimbal's heartbeat (status message 0xF0)
     Q_PROPERTY(bool         heartbeatAlive  READ heartbeatAlive NOTIFY heartbeatChanged)
     Q_PROPERTY(double       heartbeatRate   READ heartbeatRate  NOTIFY heartbeatChanged)
@@ -108,6 +127,9 @@ public:
     /// The gimbal buttons are shown on the fly view
     bool showControls() const { return _showControls; }
     void setShowControls(bool show);
+    /// The arrow keys turn the gimbal. Set by the fly view while the gimbal buttons are visible.
+    bool keyboardControl() const { return _keyboardControl; }
+    void setKeyboardControl(bool on);
 
     /// A heartbeat arrived within the last 3 s
     bool heartbeatAlive() const;
@@ -135,19 +157,25 @@ public:
     /// Turn while held: yaw -1 left / +1 right, pitch +1 up / -1 down. Resent at 10 Hz until stopMove().
     Q_INVOKABLE void startMove(int yaw, int pitch);
     Q_INVOKABLE void stopMove();
+    /// Turn to straight ahead: yaw 0, pitch 0 (0x33). Stops an arrow that is held.
+    Q_INVOKABLE void faceFront();
     /// direction +1 in, -1 out. The gimbal zooms until stopZoom().
     Q_INVOKABLE void startZoom(int direction);
     Q_INVOKABLE void stopZoom();
     Q_INVOKABLE void restoreDefaults();
 
     static constexpr const char *kDefaultHost = "192.168.144.122";
-    static constexpr int kDefaultPort = 1049;
+    static constexpr int kDefaultPort = 1048;   ///< the ECM's relay to the gimbal (1049 is the ECM's own protocol)
     static constexpr double kDefaultSpeed = 20.0;
 
     // Direction of positive velocity. Not stated in the ICD: flip the sign here
     // if an arrow turns the gimbal the wrong way.
     static constexpr double kYawRightSign = 1.0;
     static constexpr double kPitchUpSign = 1.0;
+
+    // Where the Front button points the gimbal, degrees
+    static constexpr double kFrontYaw = 0.0;
+    static constexpr double kFrontPitch = 0.0;
 
 signals:
     void enabledChanged();
@@ -159,6 +187,7 @@ signals:
     void canSendChanged();
     void followNoseChanged();
     void showControlsChanged();
+    void keyboardControlChanged();
     void heartbeatChanged();
 
 private slots:
@@ -167,6 +196,10 @@ private slots:
     void _readyRead();
     void _socketStateChanged();
 
+protected:
+    /// Arrow keys, application wide (installed on the application object)
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     void _restart();
     void _open();
@@ -174,6 +207,11 @@ private:
     bool _send(quint8 messageId, const QByteArray &data = QByteArray());
     void _sendVelocity(double yaw, double pitch);
     void _sendZoom(quint8 zoomControl);
+    void _sendAngle(double yaw, double pitch);
+    void _sendKeepalive();
+    bool _keyboardMayTurn() const;
+    void _applyHeldKeys();
+    void _releaseKeys();
     void _parse();
     void _handleFrame(quint8 messageId, const QByteArray &data);
     void _setLinkState(LinkState state);
@@ -184,6 +222,7 @@ private:
     static constexpr int kHeartbeatTimeoutMs = 3000;    ///< no heartbeat for this long = lost (UDP: not connected)
     static constexpr int kDisconnectedMs = 10000;
     static constexpr int kMoveResendMs = 100;
+    static constexpr int kKeepaliveMs = 1000;       ///< well under the relay's 30 s and our 3 s heartbeat timeout
     static constexpr int kCommandHoldMs = 2000;     ///< ignore the status' follow bit this long after commanding it
 
     bool _started = false;
@@ -222,7 +261,14 @@ private:
     int _moveYaw = 0;
     int _movePitch = 0;
 
+    bool _keyboardControl = false;
+    bool _keyLeft = false;
+    bool _keyRight = false;
+    bool _keyUp = false;
+    bool _keyDown = false;
+
     QTimer _retryTimer;
     QTimer _tickTimer;
     QTimer _moveTimer;
+    QTimer _keepaliveTimer;
 };

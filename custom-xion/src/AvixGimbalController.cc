@@ -3,11 +3,17 @@
 #include "QGCLoggingCategory.h"
 
 #include <QtCore/QApplicationStatic>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QEvent>
 #include <QtCore/QSettings>
 #include <QtCore/QtEndian>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QKeyEvent>
+#include <QtGui/QWindow>
 #include <QtNetwork/QHostAddress>
 #include <QtNetwork/QTcpSocket>
 #include <QtNetwork/QUdpSocket>
+#include <QtQuick/QQuickItem>
 
 #include <algorithm>
 #include <cstring>
@@ -37,6 +43,15 @@ constexpr quint8 kMsgFollowNose = 0x31;
 constexpr quint8 kMsgVelocity = 0x32;
 constexpr quint8 kMsgCamera = 0x3A;
 constexpr quint8 kMsgStatus = 0xF0;
+constexpr quint8 kMsgAngle = 0x33;
+constexpr quint8 kMsgGetVersion = 0xF2;
+// Sent only so the relay in front of the gimbal keeps our address. A request with no
+// data; the gimbal answers with its version (0xF1) and does nothing else.
+constexpr quint8 kMsgKeepalive = kMsgGetVersion;
+
+constexpr quint8 kAngleYawBit = 1 << 0;
+constexpr quint8 kAnglePitchBit = 1 << 1;
+constexpr quint8 kAngleFollowNoseBit = 1 << 2;
 
 constexpr quint8 kZoomStop = 0;
 constexpr quint8 kZoomIn = 1;
@@ -61,6 +76,24 @@ float readFloat(const uchar *bytes)
     float value;
     std::memcpy(&value, &bits, sizeof(value));
     return value;
+}
+
+// A text field, or anything inside a popup (dialog, drawer, combo box list), has the keyboard
+bool keyboardIsTaken()
+{
+    QObject *const focus = QGuiApplication::focusObject();
+    if (!focus) {
+        return false;
+    }
+    if (focus->inherits("QQuickTextInput") || focus->inherits("QQuickTextEdit")) {
+        return true;
+    }
+    for (const QQuickItem *item = qobject_cast<const QQuickItem *>(focus); item; item = item->parentItem()) {
+        if (item->inherits("QQuickPopupItem") || item->inherits("QQuickOverlay")) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void appendFloat(QByteArray &data, float value)
@@ -93,6 +126,8 @@ AvixGimbalController::AvixGimbalController(QObject *parent)
     (void) connect(&_moveTimer, &QTimer::timeout, this, [this]() {
         _sendVelocity(_moveYaw * kYawRightSign * _speed, _movePitch * kPitchUpSign * _speed);
     });
+    _keepaliveTimer.setInterval(kKeepaliveMs);
+    (void) connect(&_keepaliveTimer, &QTimer::timeout, this, &AvixGimbalController::_sendKeepalive);
 }
 
 AvixGimbalController::~AvixGimbalController() = default;
@@ -109,6 +144,18 @@ void AvixGimbalController::init()
     }
     _started = true;
     _restart();
+
+    // Arrow keys. Whatever takes the keyboard away while one is held must stop the gimbal.
+    qApp->installEventFilter(this);
+    if (QGuiApplication *const app = qobject_cast<QGuiApplication *>(qApp)) {
+        (void) connect(app, &QGuiApplication::focusWindowChanged, this, &AvixGimbalController::_releaseKeys);
+        (void) connect(app, &QGuiApplication::applicationStateChanged, this, &AvixGimbalController::_releaseKeys);
+        (void) connect(app, &QGuiApplication::focusObjectChanged, this, [this]() {
+            if (keyboardIsTaken()) {
+                _releaseKeys();
+            }
+        });
+    }
 }
 
 // ---- settings ---------------------------------------------------------------
@@ -187,7 +234,20 @@ void AvixGimbalController::setShowControls(bool show)
     emit showControlsChanged();
     if (!show) {
         // The buttons are going away: nothing may be left turning or zooming
+        _releaseKeys();
         stopMove();
+    }
+}
+
+void AvixGimbalController::setKeyboardControl(bool on)
+{
+    if (on == _keyboardControl) {
+        return;
+    }
+    _keyboardControl = on;
+    emit keyboardControlChanged();
+    if (!on) {
+        _releaseKeys();
     }
 }
 
@@ -223,14 +283,17 @@ void AvixGimbalController::_restart()
     _open();
     _retryTimer.start();
     _tickTimer.start();
+    _keepaliveTimer.start();
 }
 
 void AvixGimbalController::_close()
 {
     _retryTimer.stop();
     _tickTimer.stop();
+    _keepaliveTimer.stop();
     _moveTimer.stop();
     _moveYaw = _movePitch = 0;
+    _keyLeft = _keyRight = _keyUp = _keyDown = false;
     _rxBuffer.clear();
     _lastHeartbeat.invalidate();
     if (_socket) {
@@ -288,6 +351,10 @@ void AvixGimbalController::_socketStateChanged()
         if (!sendable) {
             _moveTimer.stop();
             _moveYaw = _movePitch = 0;
+            _keyLeft = _keyRight = _keyUp = _keyDown = false;
+        } else {
+            // Do not wait for the timer: the relay sends nothing until it has heard from us
+            _sendKeepalive();
         }
     }
     _tick();
@@ -402,6 +469,14 @@ void AvixGimbalController::_sendZoom(quint8 zoomControl)
     (void) _send(kMsgCamera, QByteArray(data, sizeof(data)));
 }
 
+void AvixGimbalController::_sendKeepalive()
+{
+    // TCP is a connection, the far end knows where we are
+    if (_transport == TransportUdp) {
+        (void) _send(kMsgKeepalive);
+    }
+}
+
 void AvixGimbalController::setFollowNose(bool follow)
 {
     if (!_send(kMsgFollowNose, QByteArray(1, follow ? 0x01 : 0x00))) {
@@ -443,6 +518,26 @@ void AvixGimbalController::stopMove()
     }
 }
 
+void AvixGimbalController::_sendAngle(double yaw, double pitch)
+{
+    QByteArray data;
+    appendFloat(data, static_cast<float>(yaw));
+    appendFloat(data, static_cast<float>(pitch));
+    // Both axes. As with the arrows, follow-nose stays as it is.
+    data.append(static_cast<char>(kAngleYawBit | kAnglePitchBit | (_followNose ? kAngleFollowNoseBit : 0)));
+    (void) _send(kMsgAngle, data);
+}
+
+void AvixGimbalController::faceFront()
+{
+    // An arrow still held would turn it away again
+    _keyLeft = _keyRight = _keyUp = _keyDown = false;
+    stopMove();
+    // Twice: over UDP one may be lost, and the same angle twice does no harm
+    _sendAngle(kFrontYaw, kFrontPitch);
+    _sendAngle(kFrontYaw, kFrontPitch);
+}
+
 void AvixGimbalController::startZoom(int direction)
 {
     if (direction == 0) {
@@ -457,6 +552,66 @@ void AvixGimbalController::stopZoom()
     // The gimbal zooms until told to stop. Twice, for the same reason as stopMove().
     _sendZoom(kZoomStop);
     _sendZoom(kZoomStop);
+}
+
+// ---- keyboard ---------------------------------------------------------------
+
+bool AvixGimbalController::_keyboardMayTurn() const
+{
+    return _keyboardControl && _showControls && canSend() && !keyboardIsTaken();
+}
+
+bool AvixGimbalController::eventFilter(QObject *watched, QEvent *event)
+{
+    const QEvent::Type type = event->type();
+    if (((type != QEvent::KeyPress) && (type != QEvent::KeyRelease)) || !watched->isWindowType()) {
+        return false;
+    }
+    const QKeyEvent *const keyEvent = static_cast<const QKeyEvent *>(event);
+    bool *held = nullptr;
+    switch (keyEvent->key()) {
+    case Qt::Key_Left:  held = &_keyLeft;   break;
+    case Qt::Key_Right: held = &_keyRight;  break;
+    case Qt::Key_Up:    held = &_keyUp;     break;
+    case Qt::Key_Down:  held = &_keyDown;   break;
+    default:            return false;
+    }
+
+    if (type == QEvent::KeyRelease) {
+        if (!*held) {
+            return false;   // not a key we took
+        }
+        if (!keyEvent->isAutoRepeat()) {
+            *held = false;
+            _applyHeldKeys();
+        }
+        return true;
+    }
+
+    if (*held) {
+        return true;        // auto-repeat of a key that is already turning the gimbal
+    }
+    if (keyEvent->isAutoRepeat() || !_keyboardMayTurn()
+            || (keyEvent->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier | Qt::ShiftModifier))) {
+        return false;
+    }
+    *held = true;
+    _applyHeldKeys();
+    return true;
+}
+
+void AvixGimbalController::_applyHeldKeys()
+{
+    // Opposite keys cancel; startMove(0, 0) stops
+    startMove((_keyRight ? 1 : 0) - (_keyLeft ? 1 : 0), (_keyUp ? 1 : 0) - (_keyDown ? 1 : 0));
+}
+
+void AvixGimbalController::_releaseKeys()
+{
+    if (_keyLeft || _keyRight || _keyUp || _keyDown) {
+        _keyLeft = _keyRight = _keyUp = _keyDown = false;
+        stopMove();
+    }
 }
 
 // ---- receiving --------------------------------------------------------------

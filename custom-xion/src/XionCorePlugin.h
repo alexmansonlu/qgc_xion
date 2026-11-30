@@ -31,6 +31,8 @@ public:
 
     // Application Settings > Avix Gimbal
     bool showAvixGimbalSettings() const final { return true; }
+    // Application Settings > ECM Setup
+    bool showEcmSetupSettings() const final { return true; }
 
     // Otherwise stock QGC options for now. Product restrictions (hidden pages,
     // single vehicle, ...) go here as overrides — see AculaOptions for examples.

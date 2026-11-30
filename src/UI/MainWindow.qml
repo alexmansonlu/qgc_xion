@@ -29,6 +29,9 @@ ApplicationWindow {
     id:             mainWindow
     visible:        true
 
+    /// [Xion] Settings / setup / analyze is open and covers the fly view (which stays "visible" underneath)
+    readonly property bool toolDrawerVisible: toolDrawer.visible
+
     property bool   _utmspSendActTrigger
     property bool   _utmspStartTelemetry
 

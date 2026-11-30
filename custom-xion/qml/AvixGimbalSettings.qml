@@ -37,7 +37,7 @@ SettingsPage {
     SettingsGroupLayout {
         Layout.fillWidth:   true
         heading:            qsTr("Connection")
-        headingDescription: qsTr("XionGCS connects by itself and tries again every 5 seconds until it is disabled here.")
+        headingDescription: qsTr("XionGCS connects by itself and tries again every 5 seconds until it is disabled here. Over UDP it sends a keepalive every second (a version request, 0xF2), so the ECM's relay to the gimbal (port 1048) knows where to send the gimbal's status.")
 
         QGCCheckBox {
             text:       qsTr("Enable gimbal connection")
@@ -119,7 +119,7 @@ SettingsPage {
     SettingsGroupLayout {
         Layout.fillWidth:   true
         heading:            qsTr("Heartbeat (gimbal status 0xF0)")
-        headingDescription: qsTr("The status message the gimbal sends 10 times a second. Over UDP it is what decides Connected.")
+        headingDescription: qsTr("The status message the gimbal sends about 10 times a second. Over UDP it is what decides Connected.")
 
         SettingRow {
             label: qsTr("Heartbeat")
@@ -151,7 +151,7 @@ SettingsPage {
         heading:            qsTr("Control")
 
         SettingRow {
-            label: qsTr("Arrow button speed (deg/s, 1-100)")
+            label: qsTr("Arrow button and arrow key speed (deg/s, 1-100)")
 
             QGCTextField {
                 Layout.preferredWidth:  _fieldWidth

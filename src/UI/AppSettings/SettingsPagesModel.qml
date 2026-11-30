@@ -59,6 +59,14 @@ ListModel {
         pageVisible: function() { return QGroundControl.corePlugin.options.showAvixGimbalSettings }
     }
 
+    // [Xion] ECM link: the GCS-side timeouts and the detection boxes. Only in brands that have it.
+    ListElement {
+        name: qsTr("ECM Setup")
+        url: "qrc:/xion/qml/EcmSetupSettings.qml"
+        iconUrl: "qrc:/InstrumentValueIcons/radar.svg"
+        pageVisible: function() { return QGroundControl.corePlugin.options.showEcmSetupSettings }
+    }
+
     ListElement {
         name: qsTr("Telemetry")
         url: "qrc:/qml/QGroundControl/AppSettings/TelemetrySettings.qml"

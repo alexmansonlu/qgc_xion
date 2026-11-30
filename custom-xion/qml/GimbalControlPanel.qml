@@ -8,9 +8,11 @@ import QGroundControl.ScreenTools
 
 import XionControl
 
-// Avix gimbal buttons, one column: follow aircraft nose (0x31), zoom in,
-// zoom out (0x3A), and four arrows that turn the gimbal (0x32).
+// Avix gimbal buttons, one column: follow aircraft nose (0x31), face front
+// (0x33, yaw 0 pitch 0), zoom in, zoom out (0x3A), and four arrows that turn
+// the gimbal (0x32).
 // Zoom and the arrows act while held and send a stop on release.
+// The keyboard arrow keys do the same as the four arrows while this is showing.
 Rectangle {
     id:             _root
     width:          content.implicitWidth + _pad * 2
@@ -110,6 +112,11 @@ Rectangle {
             text:               qsTr("Follow Nose")
             checked:            XionGimbal.followNose
             onClicked:          XionGimbal.setFollowNose(!XionGimbal.followNose)
+        }
+        GimbalButton {
+            Layout.fillWidth:   true
+            text:               qsTr("Front")
+            onClicked:          XionGimbal.faceFront()
         }
         GimbalButton {
             Layout.fillWidth:   true

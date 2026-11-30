@@ -15,7 +15,8 @@ import XionControl
 //     (picture-in-picture or expanded): show/hide detection boxes, draw a
 //     tracking box, show/hide the gimbal buttons
 //   - Avix gimbal buttons, a column at the right edge above the
-//     picture-in-picture
+//     picture-in-picture. While they are showing, the keyboard arrows turn
+//     the gimbal too (handled in AvixGimbalController).
 Item {
     id: _root
 
@@ -116,4 +117,13 @@ Item {
         anchors.rightMargin:    _margin
         y:                      Math.max(_margin, ((pipView && pipView.visible) ? pipView.y : parent.height) - height - _margin)
     }
+
+    // Keyboard arrows: only while the buttons can really be seen. "visible" is false in
+    // the plan view; Application Settings and the other tools cover the fly view instead.
+    Binding {
+        target:     XionGimbal
+        property:   "keyboardControl"
+        value:      gimbalPanel.visible && !mainWindow.toolDrawerVisible
+    }
+    Component.onDestruction: XionGimbal.keyboardControl = false
 }

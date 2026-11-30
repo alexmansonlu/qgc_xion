@@ -317,3 +317,48 @@ or empty for stock QGroundControl.
   set, so turning does not switch it off. The reference code
   (`gimbal_protocol/avix_sd01.py`) always sends 0 there.
 
+
+---
+
+## v0.2.2 — 2026-11-30 (first version)
+
+**Gimbal through the ECM's relay, Front button, arrow keys, ECM Setup page.**
+
+### Gimbal link
+
+- **Default port is now `1048`**, the ECM's relay to the gimbal. `1049` is the
+  ECM's own protocol. A port already saved in the settings is not changed.
+- **Keepalive (UDP only).** The relay sends the gimbal's status only to the
+  address it last received a datagram from, and only while that is newer than
+  30 s. XionGCS therefore sends a keepalive every second while the link is
+  enabled, and one at once when the socket opens. The keepalive is the ICD's
+  *Get Gimbal Version* (`0xF2`, section 1.3.14): no data, and the gimbal only
+  answers with its version (`0xF1`), which is ignored.
+- `KTG_Gimbal_ICD_V1.15_EN.pdf` (the gimbal's interface document) is in the
+  repository root.
+
+### Gimbal buttons
+
+- **Front** (`0x33`, go to angle): yaw 0, pitch 0. Sent twice. Follow-nose
+  stays as it is. It also stops an arrow that is held.
+- **Keyboard arrow keys** turn the gimbal like the on-screen arrows while the
+  gimbal buttons are showing: hold to turn, release to stop, two keys for a
+  diagonal. Not while a text field or a popup has the keyboard, not with
+  Ctrl / Alt / Shift / Meta, and not while Application Settings or another
+  tool covers the fly view. Losing window focus stops the gimbal.
+
+### ECM Setup (new page)
+
+- **Application Settings > ECM Setup**: link status, and the times XionGCS
+  uses to judge the ECM, in seconds (0.2 to 600): Reconnecting (default 1),
+  Disconnected (10), remove the detection boxes (1), show a refused command
+  (5). Also the show-detection-boxes switch and restore defaults. Disconnected
+  is never shorter than Reconnecting. These are GCS settings only; nothing is
+  sent to the ECM. Shown per brand through `QGCOptions::showEcmSetupSettings`.
+
+### Test tool
+
+- `fake_gimbal.py` now behaves like the relay: default port 1048, UDP status
+  only to an address heard from within `--addr-timeout` (30 s). It prints
+  `0x33` and the keepalives, and answers `0xF2` with `0xF1`. `--gcs` gives the
+  old always-send behaviour.

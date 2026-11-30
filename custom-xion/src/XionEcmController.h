@@ -45,13 +45,20 @@ class XionEcmController : public QObject
     Q_PROPERTY(bool         showDetections  READ showDetections WRITE setShowDetections NOTIFY showDetectionsChanged)
     Q_PROPERTY(bool         drawBoxArmed    READ drawBoxArmed   WRITE setDrawBoxArmed   NOTIFY drawBoxArmedChanged)
     Q_PROPERTY(QString      lastError       READ lastError      NOTIFY lastErrorChanged)
+    // Application Settings > ECM Setup. Seconds.
+    Q_PROPERTY(double       reconnectingTime    READ reconnectingTime   WRITE setReconnectingTime   NOTIFY reconnectingTimeChanged)
+    Q_PROPERTY(double       disconnectedTime    READ disconnectedTime   WRITE setDisconnectedTime   NOTIFY disconnectedTimeChanged)
+    Q_PROPERTY(double       detectionsStaleTime READ detectionsStaleTime WRITE setDetectionsStaleTime NOTIFY detectionsStaleTimeChanged)
+    Q_PROPERTY(double       errorShownTime      READ errorShownTime     WRITE setErrorShownTime     NOTIFY errorShownTimeChanged)
+    Q_PROPERTY(double       minTime             READ minTime            CONSTANT)
+    Q_PROPERTY(double       maxTime             READ maxTime            CONSTANT)
 
 public:
     /// Link to the ECM, judged by the age of its last message
     enum LinkState {
-        LinkDisconnected = 0,   ///< nothing for 10 s, or never heard
+        LinkDisconnected = 0,   ///< nothing for disconnectedTime (10 s), or never heard
         LinkConnected,          ///< receiving
-        LinkReconnecting,       ///< nothing for 1 s
+        LinkReconnecting,       ///< nothing for reconnectingTime (1 s)
     };
     Q_ENUM(LinkState)
 
@@ -100,6 +107,23 @@ public:
     void setDrawBoxArmed(bool armed);
     QString lastError() const { return _lastError; }
 
+    /// Nothing from the ECM for this long: Reconnecting
+    double reconnectingTime() const { return _reconnectingMs / 1000.0; }
+    void setReconnectingTime(double seconds);
+    /// Nothing for this long: Disconnected. Never below reconnectingTime.
+    double disconnectedTime() const { return _disconnectedMs / 1000.0; }
+    void setDisconnectedTime(double seconds);
+    /// No detections message for this long: the boxes are taken off the video
+    double detectionsStaleTime() const { return _detectionsStaleMs / 1000.0; }
+    void setDetectionsStaleTime(double seconds);
+    /// How long a refused command stays on the ECM status box
+    double errorShownTime() const { return _errorShownMs / 1000.0; }
+    void setErrorShownTime(double seconds);
+    double minTime() const { return kMinTimeS; }
+    double maxTime() const { return kMaxTimeS; }
+    /// The four times and showDetections
+    Q_INVOKABLE void restoreDefaults();
+
     Q_INVOKABLE void setMode(int mode);
     Q_INVOKABLE void setTarget(int trackId);
     Q_INVOKABLE void setEngage(int engage);
@@ -115,6 +139,10 @@ signals:
     void showDetectionsChanged();
     void drawBoxArmedChanged();
     void lastErrorChanged();
+    void reconnectingTimeChanged();
+    void disconnectedTimeChanged();
+    void detectionsStaleTimeChanged();
+    void errorShownTimeChanged();
 
 private slots:
     void _mavlinkMessageReceived(LinkInterface *link, const mavlink_message_t &message);
@@ -130,10 +158,19 @@ private:
     void _setLastError(const QString &error);
     void _clearDetections();
 
-    static constexpr int kReconnectingMs = 1000;
-    static constexpr int kDisconnectedMs = 10000;
-    static constexpr int kDetectionsStaleMs = 1000;
-    static constexpr int kErrorShownMs = 5000;
+    bool _setTime(int &member, const char *key, double seconds);
+
+    static constexpr double kDefaultReconnectingS = 1.0;
+    static constexpr double kDefaultDisconnectedS = 10.0;
+    static constexpr double kDefaultDetectionsStaleS = 1.0;
+    static constexpr double kDefaultErrorShownS = 5.0;
+    static constexpr double kMinTimeS = 0.2;    ///< the timeouts are checked every 0.1 s
+    static constexpr double kMaxTimeS = 600.0;
+
+    int _reconnectingMs = 1000;
+    int _disconnectedMs = 10000;
+    int _detectionsStaleMs = 1000;
+    int _errorShownMs = 5000;
 
     bool _ecmKnown = false;
     uint8_t _ecmSysId = 0;
